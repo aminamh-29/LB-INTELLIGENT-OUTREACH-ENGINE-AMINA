@@ -18,13 +18,13 @@ const CHECKS: [string, RegExp][] = [
 
 export function Score({ qa, max }: { qa: Draft['qa']; max: Record<string, [string, number]> }) {
   const need = qa.approve_score ?? 85, failed = qa.hard_gate_failures.length > 0
-  const colour = failed ? '#b91c1c' : qa.total >= need ? '#047857' : '#b45309'
+  const colour = qa.total >= need ? '#047857' : '#b45309'
   return (
     <Tile title="Quality score">
       <div className="flex items-center gap-4">
         <span className="journey-step grid size-24 shrink-0 place-items-center rounded-full" role="img" aria-label={`Score ${qa.total} out of 100`} style={{ background: `conic-gradient(${colour} ${qa.total}%, var(--muted) 0)` }}>
           <span className="grid size-[76px] place-items-center rounded-full bg-card"><span className="text-3xl font-semibold tabular-nums" style={{ color: colour }}>{qa.total}</span></span></span>
-        <p className="text-sm text-muted-foreground">{failed ? 'The AI’s score does not count here because a check failed.' : `${need} or more with every check passed can be approved.`}</p>
+        <p className="text-sm text-muted-foreground">{failed ? <span className="text-red-700">A required check failed. Read it before you approve.</span> : `${need} or more with every check passed can be approved.`}</p>
       </div>
       <dl className="mt-4 grid gap-2.5 text-xs">{Object.entries(max).map(([k, [label, top]]) => (
         <div key={k}><div className="flex justify-between gap-2"><dt>{label}</dt><dd className="tabular-nums text-muted-foreground">{qa.scores[k]}/{top}</dd></div>

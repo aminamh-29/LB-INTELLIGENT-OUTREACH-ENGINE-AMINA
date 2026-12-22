@@ -18,7 +18,7 @@ const RULES = [
   ['POST', /^\/engine\/runs\/(\d+)\/cancel$/, () => 'Cancelled research', (_m, _r, m) => byRun(m[1])],
   ['POST', /^\/engine\/runs\/(\d+)\/retry$/, () => 'Ran research again', (_m, _r, m) => byRun(m[1])],
   ['PATCH', /^\/engine\/drafts\/(\d+)$/, (_m, b) => (b.cta_url ? 'Changed the email button' : b.body !== undefined ? 'Edited the email' : 'Changed the subject line'), (_m, _r, m) => byDraft(m[1])],
-  ['POST', /^\/engine\/drafts\/(\d+)\/decision$/, (_m, b) => (b.decision === 'rejected' ? 'Rejected the email' : b.force ? 'Approved the email despite failed checks' : 'Approved the email'), (_m, _r, m) => byDraft(m[1])],
+  ['POST', /^\/engine\/drafts\/(\d+)\/decision$/, (_m, b) => (b.decision === 'rejected' ? 'Rejected the email' : b.force ? 'Approved the email below the score limit' : 'Approved the email'), (_m, _r, m) => byDraft(m[1])],
   ['PUT', /^\/engine\/config$/, () => 'Changed the offer, services or email settings'],
   ['POST', /^\/engine\/prompts$/, (_m, _b, r) => `Saved prompt version ${r?.current ?? ''}`],
   ['POST', /^\/engine\/prompts\/use$/, (_m, b) => (Number(b.n) ? `Switched to prompt version ${Number(b.n)}` : 'Switched to the built-in prompts')],

@@ -27,7 +27,7 @@ export type Draft = {
     subject_options: { id: string; angle: string; text: string }[]; recommended_subject_id: string; subject_rationale: string
     claim_evidence_ids: string[]; assumptions: string[]
   }
-  qa: { total: number; scores: Record<string, number>; hard_gate_failures: string[]; approve_score?: number; claims?: { text: string; verdict: string; evidence_id: string }[]; reasons: string[] }
+  qa: { total: number; scores: Record<string, number>; hard_gate_failures: string[]; warnings?: string[]; approve_score?: number; claims?: { text: string; verdict: string; evidence_id: string }[]; reasons: string[] }
 }
 export type Run = {
   created_at: string;

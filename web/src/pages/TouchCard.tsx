@@ -66,7 +66,8 @@ export default function TouchCard({ t, smtp, onChange, showLead, shortcuts }: { 
     if (dirty && !(await confirm({ title: 'Replace your edits?', description: 'You have unsaved edits to this message. Refining redrafts it and discards them.', confirmText: 'Redraft', destructive: true }))) return
     act('regen', () => api(`/touches/${t.id}/regenerate`, { body: { instruction: instr } }), 'Redrafted').then(() => { setInstr(''); setDraft(null) })
   }
-  const editable = t.status === 'pending_approval' || t.status === 'approved'
+  const locked = t.step === 1 && !!(t as Touch & { cta_url?: string }).cta_url // the checked research email
+  const editable = !locked && (t.status === 'pending_approval' || t.status === 'approved')
 
   return (
     <div className="grid gap-3 rounded-lg border p-4">
@@ -98,6 +99,8 @@ export default function TouchCard({ t, smtp, onChange, showLead, shortcuts }: { 
         <div className="whitespace-pre-wrap rounded bg-muted/50 p-3 text-sm">{t.subject && <div className="mb-1 font-medium">{t.subject}</div>}{t.body}</div>
       )}
 
+      {locked && t.status !== 'sent' && <p className="text-xs text-muted-foreground">To change this email, use the <a className="text-primary hover:underline" href={`#/company/${t.lead_id}`}>Email tab</a>, where it is checked again.</p>}
+
       {t.status === 'pending_approval' && (
         <div className="grid gap-2">
           {!canApprove() && <p className="text-sm text-muted-foreground">Waiting for a reviewer to approve it.</p>}
@@ -105,8 +108,8 @@ export default function TouchCard({ t, smtp, onChange, showLead, shortcuts }: { 
             <Button className="bg-emerald-600 hover:bg-emerald-700" disabled={!!busy} onClick={() => review('approved')}>{busy === 'approved' ? <Loader2 className="animate-spin" /> : <Check />}Approve</Button>
             <Button variant="destructive" disabled={!!busy} onClick={() => review('rejected')}><X />Reject</Button>
           </div>}
-          <div className="flex gap-2"><Input placeholder="Refine: shorter, mention their products, friendlier..." value={instr} onChange={(e) => setInstr(e.target.value)} />
-            <Button variant="outline" disabled={!!busy} onClick={refine}>{busy === 'regen' ? <Loader2 className="animate-spin" /> : <RefreshCw />}Refine</Button></div>
+          {!locked && <div className="flex gap-2"><Input placeholder="Refine: shorter, mention their products, friendlier..." value={instr} onChange={(e) => setInstr(e.target.value)} />
+            <Button variant="outline" disabled={!!busy} onClick={refine}>{busy === 'regen' ? <Loader2 className="animate-spin" /> : <RefreshCw />}Refine</Button></div>}
         </div>
       )}
 

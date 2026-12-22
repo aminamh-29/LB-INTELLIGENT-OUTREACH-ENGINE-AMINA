@@ -38,5 +38,7 @@ export async function research({ url, input, kb, onProgress, onPages }) {
     company, completeness, limitations: [...notes, ...(out.limitations || [])],
     evidence: evidence.map(({ was, ...e }) => e),
     pages: pages.map((p) => ({ id: p.id, url: p.url, title: p.title })),
+    // the cleaned page text, kept so the fact check can read the whole site and not only the excerpts
+    corpus: pages.map((p) => ({ url: p.url, title: p.title, retrieved_at: retrievedAt, text: p.text.slice(0, 20000) })),
   }
 }

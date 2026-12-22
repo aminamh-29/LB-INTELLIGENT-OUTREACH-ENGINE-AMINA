@@ -89,3 +89,94 @@ test('other forms of their words and close wording are not treated as invented',
   for (const phrase of ['rental services', 'rented bridges', 'lease', 'rapid deployment']) assert.deepEqual(invented(phrase, theirs), [], phrase)
   assert.deepEqual(invented('rental fleet management', theirs), ['fleet'])
 })
+
+test('the score is the rubric total; a failed check blocks through the status', async () => {
+  const { scoreDraft } = await import('./rules.js')
+  const full = { personalization: 20, evidence: 20, relevance: 15, persona: 15, value: 10, subject: 10, clarity: 5, cta: 5 }
+  assert.deepEqual([scoreDraft(full, ['x']).total, scoreDraft(full, ['x']).status], [100, 'needs_review'])
+  assert.equal(scoreDraft(full, []).status, 'ready_for_review')
+  assert.equal(scoreDraft({ ...full, evidence: 4 }, []).status, 'needs_review')
+})
+
+test('a company name in capitals is allowed in a subject, shouting is not', () => {
+  const options = (text) => [{ text }, { text: 'Second idea' }, { text: 'Third idea' }]
+  const bad = (text, company) => gates({ subject: text, subject_options: options(text), body: 'x' }, { company }).some((f) => f.startsWith('Subject breaks'))
+  assert.equal(bad('Planning at DESGRO', 'DESGRO Media'), false)
+  assert.equal(bad('HUGE savings for DESGRO', 'DESGRO Media'), false, 'four letters or fewer were always allowed')
+  assert.equal(bad('AMAZING offer for you', 'DESGRO Media'), true)
+  assert.equal(bad('DESGRO GROWTH PLAN', 'DESGRO Media'), true)
+})
+
+// one site per industry: [industry, website text, specific invented item]
+const SITES = [
+  ['logistics', 'we provide freight forwarding and warehousing across the region', 'cold storage fleet'],
+  ['healthcare', 'our clinic offers dental care and orthodontic consultations', 'insurance claims backlog'],
+  ['manufacturing', 'we manufacture industrial valves and pipe fittings for refineries', 'robotic assembly line'],
+  ['software', 'we build mobile apps and web platforms for startups', 'salesforce licences'],
+  ['construction rental', 'she rents bridges and gangways with fast installation', 'rental fleet'],
+]
+for (const [industry, site, made] of SITES) {
+  test(`${industry}: invented specifics fail even as a possibility, general wording only warns`, async () => {
+    const { judge } = await import('./factcheck.js')
+    const run = (body, activity) => judge([], [{ id: 'E01', excerpt: site }], body, [activity])
+    assert.equal(run(`Your ${made} may slow things down.`, made).problems.length, 1)
+    const general = run('Client onboarding could be an area to simplify.', 'Client onboarding')
+    assert.deepEqual([general.problems.length, general.warnings.length], [0, 1])
+    assert.equal(run('Client onboarding slows your team.', 'Client onboarding').problems.length, 1, 'stated as fact')
+  })
+}
+
+test('support can come from anywhere on the crawled pages, but only real words count', async () => {
+  const { judge } = await import('./factcheck.js')
+  const claim = (quote) => [{ text: 'You run night shifts.', verdict: 'stated_on_site', evidence_id: '', quote }]
+  const pages = 'Our plant runs night shifts every week.'
+  assert.equal(judge(claim('plant runs night shifts'), [], 'x', [], '', pages).problems.length, 0)
+  assert.equal(judge(claim('plant runs weekend shifts'), [], 'x', [], '', pages).problems.length, 1)
+  assert.equal(judge([], [], 'Your night shifts may be busy.', ['night shifts'], '', pages).problems.length, 0)
+})
+
+test('what we offer is judged against our Knowledge Base, not as a fact about them', async () => {
+  const { judge } = await import('./factcheck.js')
+  const text = "LB's automation can help streamline tracking."
+  const filed = [{ text, verdict: 'not_supported', evidence_id: '' }]
+  const run = (offers) => judge(filed, [], text, [], '', '', offers, 'LB')
+  assert.deepEqual(run([{ text, verdict: 'within_capability' }]).problems, [])
+  assert.match(run([{ text, verdict: 'unapproved' }]).problems[0], /Knowledge Base/)
+  assert.equal(run([]).warnings.length, 1, 'never silently accepted')
+  const theirs = judge([{ text: 'Your fleet is ageing.', verdict: 'not_supported', evidence_id: '' }], [], 'x', [], '', '', [], 'LB')
+  assert.equal(theirs.problems.length, 1)
+})
+
+test('a capability that is not active in the Knowledge Base fails the gate', () => {
+  for (const capability of [{ status: 'proposed' }, undefined]) assert.ok(gates({ body: 'x' }, { capability }).includes('The capability is not approved'))
+})
+
+test('every subject is checked, not only the selected one', async () => {
+  const options = [{ text: 'A calm idea' }, { text: 'Save 40% this year' }, { text: 'Third idea' }]
+  assert.ok(gates({ subject: 'A calm idea', subject_options: options, body: 'x' }).some((f) => f.startsWith('Figure')))
+  const { judge } = await import('./factcheck.js')
+  const out = judge([], [{ id: 'E01', excerpt: 'we rent bridges' }], 'Hello there.', ['robot fleet'], '', '', [], 'LB', ['Your robot fleet'])
+  assert.equal(out.problems.length, 1)
+})
+
+test('a claim backed by page text gets an evidence record with that page', async () => {
+  const { judge } = await import('./factcheck.js')
+  const pages = [{ url: 'https://a.test/x', title: 'X', text: 'Our plant runs night shifts every week.' }]
+  const out = judge([{ text: 'You run night shifts.', verdict: 'stated_on_site', evidence_id: '', quote: 'plant runs night shifts' }], [{ id: 'E07', excerpt: 'other words', url: 'https://a.test' }], 'x', [], '', pages)
+  assert.deepEqual([out.problems.length, out.claims[0].evidence_id, out.added[0].id, out.added[0].url], [0, 'E08', 'E08', 'https://a.test/x'])
+})
+
+test('British and American spellings are the same word', async () => {
+  const { invented } = await import('./factcheck.js')
+  for (const [theirs, ours] of [['word and colours', 'custom colors'.slice(7)], ['we optimise routes', 'optimized'], ['a data centre', 'center'], ['jewellery makers', 'jewelry']]) assert.deepEqual(invented(ours, theirs), [], ours)
+  assert.deepEqual(invented('flower tours', 'we make chairs'), ['flower', 'tours'])
+})
+
+test('outcome wording only warns as a possibility; an invented thing still fails beside it', async () => {
+  const { judge } = await import('./factcheck.js')
+  const ev = [{ id: 'E01', excerpt: 'we run influencer campaigns' }]
+  const run = (body, a) => judge([], ev, body, [a])
+  assert.deepEqual([run('This could lift campaign effectiveness.', 'campaign effectiveness').problems.length, run('This could lift campaign effectiveness.', 'campaign effectiveness').warnings.length], [0, 1])
+  assert.equal(run('Your campaign effectiveness is falling.', 'campaign effectiveness').problems.length, 1)
+  assert.equal(run('Your warehouse step could be slow.', 'warehouse step').problems.length, 1)
+})

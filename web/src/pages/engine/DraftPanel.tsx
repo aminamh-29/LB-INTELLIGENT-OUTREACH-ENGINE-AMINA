@@ -44,11 +44,10 @@ export default function DraftPanel({ admin, lead, onLead, run, draft, role, onRu
       await act(() => api(`/engine/drafts/${draft!.id}/decision`, { body: { decision: 'approved' } }), 'Draft approved')
   }
   const force = async () => {
-    const issues = draft!.qa.hard_gate_failures
     if (await confirm({
-      title: 'Approve despite failed checks?', destructive: true, confirmText: 'Approve anyway',
-      description: `${issues.length ? issues.join('. ') : `The score is ${draft!.qa.total}, below ${draft!.qa.approve_score ?? 85}`}. Read the email yourself first. Your name is recorded against this approval, and nothing is sent until you press send.`,
-    })) await act(() => api(`/engine/drafts/${draft!.id}/decision`, { body: { decision: 'approved', force: true } }), 'Approved with issues')
+      title: 'Approve despite the checks?', destructive: true, confirmText: 'Approve anyway',
+      description: `${draft!.qa.hard_gate_failures.length ? `Failed checks: ${draft!.qa.hard_gate_failures.join('; ')}.` : `The score is ${draft!.qa.total}; ${draft!.qa.approve_score ?? 85} is needed.`} Read the email yourself first. Your name is recorded against this approval, and nothing is sent until you press send.`,
+    })) await act(() => api(`/engine/drafts/${draft!.id}/decision`, { body: { decision: 'approved', force: true } }), 'Approved by override')
   }
   const reject = () => act(() => api(`/engine/drafts/${draft!.id}/decision`, { body: { decision: 'rejected' } }), 'Draft rejected')
   const copy = async () => {
@@ -63,8 +62,11 @@ export default function DraftPanel({ admin, lead, onLead, run, draft, role, onRu
   return (
     <div className="grid gap-3">
       {draft.qa.hard_gate_failures.length > 0 && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-[13.5px] text-red-800">
-        <p className="flex items-center gap-2 font-semibold"><TriangleAlert className="size-4" />{approved ? 'Approved despite these problems' : admin ? 'These checks failed. Fix them, or approve anyway' : 'Cannot be approved until these are fixed'}</p>
+        <p className="flex items-center gap-2 font-semibold"><TriangleAlert className="size-4" />{approved ? 'Approved despite these problems' : 'These checks failed. Check them before you approve'}</p>
         <ul className="mt-1 list-disc pl-5">{draft.qa.hard_gate_failures.map((f, i) => <li key={i}>{f}</li>)}</ul></div>}
+      {!!draft.qa.warnings?.length && <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-[13.5px] text-amber-900">
+        <p className="flex items-center gap-2 font-semibold"><TriangleAlert className="size-4" />Warnings to check. These do not block approval</p>
+        <ul className="mt-1 list-disc pl-5">{draft.qa.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></div>}
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)]">
         <div className="grid gap-3">
           <Tile title="Subject line" aside={<div className="flex items-center gap-2"><span className="text-xs text-muted-foreground">Version {draft.version}</span><Chip tone={approved ? 'green' : draft.status === 'ready_for_review' ? 'blue' : draft.status === 'rejected' ? 'red' : 'amber'}>{STATUS_LABEL[draft.status]}</Chip><Button size="sm" variant="ghost" disabled={busy} onClick={() => regenerate('subject')}><RefreshCw />New subjects</Button></div>}>
@@ -117,9 +119,8 @@ export default function DraftPanel({ admin, lead, onLead, run, draft, role, onRu
       </div>
 
       <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-xl border bg-card px-3 py-3 shadow-lg">
-        {canApprove() ? <Button className="h-9 px-4" onClick={approve} disabled={busy || draft.status !== 'ready_for_review'}><Check />{approved ? 'Approved' : 'Approve'}</Button>
+        {canApprove() ? <Button className="h-9 px-4" onClick={draft.status === 'ready_for_review' ? approve : force} disabled={busy || approved || (draft.status !== 'ready_for_review' && !admin)}><Check />{approved ? 'Approved' : 'Approve'}</Button>
           : <span className="text-sm text-muted-foreground">{approved ? 'Approved' : 'A reviewer approves this'}</span>}
-        {!approved && draft.status !== 'ready_for_review' && admin && <Button variant="outline" className="h-9 border-red-300 text-red-700 hover:bg-red-50 hover:text-red-700" onClick={force} disabled={busy}><TriangleAlert />Approve anyway</Button>}
         <Button variant="outline" className="h-9" onClick={() => setEdit({ id: draft.id, subject: c.subject, body: c.body })} disabled={busy || editing}><Pencil />Edit</Button>
         <Input className="h-9 min-w-40 flex-1" placeholder="Tell the AI what to change (optional)" value={feedback} onChange={(e) => setFeedback(e.target.value)} />
         <Button variant="outline" className="h-9" onClick={() => regenerate()} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}Regenerate</Button>

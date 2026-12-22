@@ -102,7 +102,7 @@ export default function Company({ id, admin }: { id: number; admin: boolean }) {
         <p className="font-medium">Not researched yet</p><p className="mt-1 text-sm text-muted-foreground">Read the website and draft an email, using your saved campaign settings.</p>
         {canWork() && <Button className="mt-4" disabled={busy} onClick={() => research({})}>{busy && <Loader2 className="animate-spin" />}Research this company</Button>}</div>}
 
-      {run && view === 'research' && <><Intelligence run={run} />{roleSwitch}<Analysis run={run} role={current} activeOpportunity={draft?.opportunity_id} onUse={writeAbout} busy={busy || working} /></>}
+      {run && view === 'research' && <>{roleSwitch}<Analysis part="summary" run={run} role={current} activeOpportunity={draft?.opportunity_id} onUse={writeAbout} busy={busy || working} /><Intelligence run={run} /><Analysis part="scores" run={run} role={current} activeOpportunity={draft?.opportunity_id} onUse={writeAbout} busy={busy || working} /></>}
       {run && view === 'email' && <>{roleSwitch}
         {approved && <div className="flex flex-wrap items-center gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">Approved and waiting to be sent.<Button size="sm" className="ml-auto" onClick={() => setTab('sending')}>Go to sending</Button></div>}
         <DraftPanel admin={admin} lead={lead} onLead={() => api<Lead>(`/leads/${id}`).then(setLead)} run={run} draft={draft} role={current} onRun={onRun} busy={busy || working} setBusy={setBusy} /></>}

@@ -42,21 +42,21 @@ export function Intelligence({ run }: { run: Run | null }) {
   )
 }
 
-export function Analysis({ run, role, activeOpportunity, onUse, busy }: { run: Run | null; role: string; activeOpportunity?: string; onUse: (id: string) => void; busy: boolean }) {
+export function Analysis({ run, role, activeOpportunity, onUse, busy, part }: { run: Run | null; role: string; activeOpportunity?: string; onUse: (id: string) => void; busy: boolean; part: 'summary' | 'scores' }) {
   const rec = run?.recipients?.find((r) => r.role === role), a = run?.analysis
   if (!a || !rec) return <Tile><Empty>Ranked opportunities appear here once research is done.</Empty></Tile>
   const chosen = a.opportunities.find((o) => o.id === (activeOpportunity || rec.selected_opportunity_id))
   const evidence = new Map(run!.research!.evidence.map((e) => [e.id, e]))
   return (
     <div className={BENTO}>
-      <Tile className="md:col-span-6">
+      {part === 'summary' && <Tile className="md:col-span-6">
         <h2 className="flex items-center gap-2 text-lg font-semibold"><ChartColumn className="size-5 text-primary" />Opportunity Analysis</h2>
         <ol className="mt-3 divide-y">{rec.rankings.map((rank, i) => {
           const o = a.opportunities.find((x) => x.id === rank.opportunity_id)!
           return (
             <li key={o.id} className="flex items-center gap-3 py-2.5">
               <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-sm font-semibold text-primary">{i + 1}</span>
-              <span className="min-w-0 flex-1 text-sm">{o.challenge}</span>
+              <span className="min-w-0 flex-1 text-sm" title={o.challenge}>{o.workflow || o.challenge}{o.function && <span className="text-muted-foreground"> ({o.function})</span>}</span>
               <Chip tone={CONFIDENCE[o.confidence as keyof typeof CONFIDENCE] || 'grey'}>{o.confidence} confidence</Chip>
             </li>)
         })}</ol>
@@ -75,8 +75,8 @@ export function Analysis({ run, role, activeOpportunity, onUse, busy }: { run: R
             <p className="mt-1 text-sm"><span className="font-medium">{rec.role}</span>: {rec.role === a.recommended_role ? a.role_reason : rec.message_angle}</p>
           </div>
         </div>
-      </Tile>
-      {rec.rankings.map((rank, i) => {
+      </Tile>}
+      {part === 'scores' && rec.rankings.map((rank, i) => {
         const o = a.opportunities.find((x) => x.id === rank.opportunity_id)!, on = o.id === chosen?.id
         return (
           <Tile key={o.id} className={cn('md:col-span-6', on && 'border-primary ring-1 ring-primary')}>
@@ -105,7 +105,7 @@ export function Analysis({ run, role, activeOpportunity, onUse, busy }: { run: R
             </div>
           </Tile>)
       })}
-      {!rec.rankings.length && <Tile className="md:col-span-6"><Empty>No plausible challenge could be tied to evidence.</Empty></Tile>}
+      {part === 'scores' && !rec.rankings.length && <Tile className="md:col-span-6"><Empty>No plausible challenge could be tied to evidence.</Empty></Tile>}
     </div>
   )
 }

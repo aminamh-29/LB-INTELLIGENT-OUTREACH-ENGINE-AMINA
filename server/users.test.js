@@ -59,6 +59,28 @@ test('each role can do its own work and no more', async (t) => {
   assert.deepEqual([h.owner_name, h.status, h.versions, Number(h.cost.toFixed(3))], ['operator', 'ready_for_review', 2, 0.005])
   const detail = await (await call('GET', `/engine/runs/${rid}`, reviewer)).json()
   assert.deepEqual(detail.drafts.map((d) => [d.version, d.status]), [[2, 'ready_for_review'], [1, 'superseded']])
+  // a failed check stops a plain approval
+  const bad = drafts.add(rid, 'CFO', { opportunity_id: 'O01', content: {}, qa: { total: 99, hard_gate_failures: ['Not supported by their website'] }, status: 'needs_review' })
+  assert.equal((await call('POST', `/engine/drafts/${bad}/decision`, admin, { decision: 'approved' })).status, 403)
+  assert.equal((await call('POST', `/engine/drafts/${bad}/decision`, reviewer, { decision: 'approved', force: true })).status, 403, 'only an admin overrides')
+  assert.equal(drafts.get(bad).status, 'needs_review')
+  // the research email cannot be changed or slipped past the checks on the Sending side
+  const { queueApproved } = await import('./engine/companies.js')
+  const batch = Number(q.run("INSERT INTO batches(name) VALUES('first')").lastInsertRowid)
+  const lead = Number(q.run("INSERT INTO leads(batch_id,website,domain,status) VALUES(?,'https://b.test','b.test','ready')", batch).lastInsertRowid)
+  const run = { id: runs.create({ owner: 'admin@t.test', url: 'https://b.test', input: {}, lead_id: lead }), lead_id: lead, analysis: { opportunities: [] }, research: { company: { summary: '' }, evidence: [] } }
+  const content = { subject: 'An idea', greeting: 'Hello,', body: 'Checked words.', cta_text: 'Talk', cta_url: 'https://cta.example/go', signature: 'LB' }
+  const good = drafts.add(run.id, 'COO', { opportunity_id: 'O01', content, qa: { total: 90, hard_gate_failures: ['Overridden by a person'] }, status: 'approved' })
+  queueApproved(run, drafts.get(good))
+  const touch = () => q.get('SELECT * FROM touches WHERE lead_id=? AND step=1', lead)
+  const hit = async (method, path, body) => (await call(method, `/touches/${touch().id}${path}`, admin, body)).status
+  assert.equal(await hit('PATCH', '', { body: 'We guarantee 50% savings.' }), 403)
+  assert.equal(await hit('POST', '/regenerate', {}), 403)
+  assert.equal(await hit('POST', '/review', { decision: 'approved' }), 200, 'the checked text can be approved')
+  q.run("UPDATE touches SET body=body || ' We guarantee 50% savings.' WHERE lead_id=?", lead)
+  assert.equal(await hit('POST', '/review', { decision: 'approved' }), 403)
+  assert.equal(await hit('POST', '/send', { method: 'manual' }), 403)
+  assert.notEqual(touch().status, 'sent')
   // records carry version and approver set by the server; a case study needs permission to be quoted
   const { quotable } = await import('./engine/kb.js')
   const put = async (body) => (await (await call('PUT', '/engine/config', admin, body)).json()).kb

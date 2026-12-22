@@ -158,7 +158,7 @@ export async function aiStructured(provider, args) {
   throw last
 }
 
-async function aiOnce(provider, { system, user, tool }) {
+async function aiOnce(provider, { system, user, tool, temperature }) {
   if (provider === 'anthropic') {
     if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY is not set')
     const res = await http('https://api.anthropic.com/v1/messages', {
@@ -189,7 +189,7 @@ async function aiOnce(provider, { system, user, tool }) {
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: 'user', parts: [{ text: user }] }],
         // JSON mode, not function calling: Flash-Lite cut function arguments off at apostrophes ("Maison Fahri's" -> "Maison Fahri")
-        generationConfig: { responseMimeType: 'application/json', responseSchema: tool.schema },
+        generationConfig: { responseMimeType: 'application/json', responseSchema: tool.schema, ...(temperature !== undefined && { temperature, seed: 1, maxOutputTokens: 4096 }) },
       }),
       timeout: 120000,
     })

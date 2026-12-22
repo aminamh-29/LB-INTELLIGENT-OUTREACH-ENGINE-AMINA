@@ -51,6 +51,21 @@ export function withdraw(leadId) {
   if (leadId) q.run(`UPDATE touches SET status='cancelled', updated_at=CURRENT_TIMESTAMP WHERE lead_id=? AND step=1 AND status<>'sent'`, leadId)
 }
 
+const firstEmailBody = (c, token) => applyTracking(`${c.greeting}\n\n${c.body}\n\n[${c.cta_text}](${c.cta_url})\n\n${c.signature}\n\nNot interested? Reply STOP and we will not email you again.`, token, c.cta_url)
+// tracked links follow the current public address, so compare messages without the host
+const comparable = (s) => String(s || '').replace(/\r\n/g, '\n').replace(/https?:\/\/[^\s()\[\]]+?\/(r|u)\/[\w-]+/g, '/$1').trim()
+
+export const isEngineFirstEmail = (touch) => touch.step === 1 && !!q.get('SELECT 1 x FROM engine_runs WHERE lead_id=?', touch.lead_id)
+
+/** True when this subject and body are exactly a draft that a person approved. */
+export function matchesCheckedDraft(touch) {
+  const rows = q.all(`SELECT d.content_json FROM engine_drafts d JOIN engine_runs r ON r.id=d.run_id WHERE r.lead_id=? AND d.status IN ('approved','exported')`, touch.lead_id)
+  return rows.some((row) => {
+    const c = JSON.parse(row.content_json)
+    return touch.subject === c.subject && comparable(touch.body) === comparable(firstEmailBody(c, touch.token))
+  })
+}
+
 /** An approved draft becomes the first message, waiting for someone to press Send. */
 export function queueApproved(run, draft) {
   const leadId = run.lead_id
@@ -60,7 +75,7 @@ export function queueApproved(run, draft) {
   const opportunity = run.analysis.opportunities.find((o) => o.id === draft.opportunity_id)
   const t = q.get('SELECT * FROM touches WHERE lead_id=? AND step=1', leadId)
   const token = t?.token || crypto.randomBytes(16).toString('base64url')
-  const body = applyTracking(`${c.greeting}\n\n${c.body}\n\n[${c.cta_text}](${c.cta_url})\n\n${c.signature}\n\nNot interested? Reply STOP and we will not email you again.`, token, c.cta_url)
+  const body = firstEmailBody(c, token)
   if (t) q.run(`UPDATE touches SET subject=?, body=?, status='approved', cta_url=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`, c.subject, body, c.cta_url, t.id)
   else q.run(`INSERT INTO touches(lead_id,step,channel,case_type,subject,body,status,token,cta_url) VALUES(?,?,?,?,?,?,?,?,?)`, leadId, 1, 'email', 'initial', c.subject, body, 'approved', token, c.cta_url)
   // follow-up writing reads the company's report

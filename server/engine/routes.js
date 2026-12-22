@@ -48,7 +48,8 @@ function campaignInput(b, kb) {
 const view = (id) => {
   const run = runs.get(id)
   if (!run) throw fail('Run not found', 404)
-  return { ...run, drafts: drafts.forRun(id), cost: runCost(id) }
+  const { corpus, ...research } = run.research || {} // page text is for the server's fact check only
+  return { ...run, research: run.research && research, drafts: drafts.forRun(id), cost: runCost(id) }
 }
 const owned = (req) => {
   const d = drafts.get(Number(req.params.id))
@@ -155,6 +156,7 @@ engine.delete('/runs/:id', requireAdmin, wrap((req, res) => { runs.remove(Number
 engine.post('/runs/:id/draft', wrap(async (req, res) => {
   const run = view(Number(req.params.id))
   if (busy(run)) throw fail('This run is still working')
+  run.research = runs.get(run.id).research // with the page text the response leaves out
   const kb = getKb(), role = str(req.body?.role, 60), prev = drafts.latest(run.id, role)
   if (req.body?.campaign) run.input = campaignInput({ ...run.input, ...req.body.campaign }, kb)
   const part = ['subject', 'body'].includes(req.body?.part) ? req.body.part : undefined
@@ -184,7 +186,7 @@ engine.patch('/drafts/:id', wrap(async (req, res) => {
   if (!content.subject || !content.body) throw fail('Subject and body cannot be empty')
   const sameButton = content.cta_text === d.content.cta_text && content.cta_url === d.content.cta_url
   if (sameButton && content.subject === d.content.subject && content.body === d.content.body && content.greeting === d.content.greeting) return res.json(view(run.id))
-  const onlyPickedOption = sameButton && content.body === d.content.body && content.greeting === d.content.greeting && content.subject_options.some((s) => s.text === content.subject)
+  const onlyPickedOption = sameButton && content.body === d.content.body && content.greeting === d.content.greeting && d.qa.subjects_checked && content.subject_options.some((s) => s.text === content.subject)
   const kb = getKb()
   const result = onlyPickedOption
     ? { qa: d.qa, status: !d.qa.hard_gate_failures.length && d.qa.total >= kb.thresholds.approve_score ? 'ready_for_review' : 'needs_review' }
@@ -201,15 +203,18 @@ engine.post('/drafts/:id/decision', wrap((req, res) => {
   if (!['approved', 'rejected'].includes(decision)) throw fail('Unknown decision')
   if (force && req.user.role !== 'admin') throw fail('Only an admin can approve a draft that failed the checks', 403)
   const { d, run } = owned(req)
-  if (decision === 'approved' && !force) {
-    if (d.status !== 'ready_for_review') throw fail('Only a draft that passed every check (score 85+, no blocking issue) can be approved')
-    context({ run, kb: getKb(), role: d.role, opportunityId: d.opportunity_id }) // capability may have been withdrawn since
+  if (decision === 'approved') {
+    // a failed check stops a plain approval; an admin may overrule it (force), and that is recorded
+    if (!force && d.qa.hard_gate_failures?.length) throw fail('This draft failed a required check, so it cannot be approved. Fix it first', 403)
+    if (!force && d.status !== 'ready_for_review') throw fail('Only a draft that passed every check (score 85+, no blocking issue) can be approved')
+    if (!force && !d.qa.subjects_checked) throw fail('This draft was checked before all subject lines were included. Use Regenerate, or edit and save it, to check it again', 403)
+    if (!force) context({ run, kb: getKb(), role: d.role, opportunityId: d.opportunity_id }) // capability may have been withdrawn since
   }
   if (decision === 'approved') queueApproved(run, d)
   else withdraw(run.lead_id)
   drafts.setStatus(d.id, decision, req.user.email)
   // an override is always written to the company history, with what was ignored
-  if (force && run.lead_id) logActivity(run.lead_id, 'override', `${req.user.email} approved version ${d.version} despite failed checks (score ${d.qa.total}): ${d.qa.hard_gate_failures.join('; ') || 'below 85'}`.slice(0, 600))
+  if (force && run.lead_id) logActivity(run.lead_id, 'override', `${req.user.email} approved version ${d.version} by override (score ${d.qa.total}). Failed checks: ${d.qa.hard_gate_failures?.join('; ') || 'none'}`.slice(0, 600))
   res.json(view(run.id))
 }))
 

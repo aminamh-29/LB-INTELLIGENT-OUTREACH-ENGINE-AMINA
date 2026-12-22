@@ -30,6 +30,7 @@ function Version({ d }: { d: Draft & { created_at?: string; reviewer?: string | 
         <p>{d.content.greeting}</p><p className="whitespace-pre-line">{d.content.body}</p>
         <p className="text-xs text-muted-foreground">Button: {d.content.cta_text}, {d.content.cta_url}</p>
         {d.qa.hard_gate_failures.length > 0 && <ul className="list-disc rounded-md bg-red-50 py-2 pr-3 pl-7 text-xs text-red-800">{d.qa.hard_gate_failures.map((f, i) => <li key={i}>{f}</li>)}</ul>}
+        {!!d.qa.warnings?.length && <ul className="list-disc rounded-md bg-amber-50 py-2 pr-3 pl-7 text-xs text-amber-900">{d.qa.warnings.map((w: string, i: number) => <li key={i}>{w}</li>)}</ul>}
       </div>}
     </li>)
 }

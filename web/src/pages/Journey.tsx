@@ -37,7 +37,7 @@ export default function Journey({ lead, run, draft, onOpen }: { lead: Lead; run:
 
   const score = draft?.qa.total
   const failed = !!draft?.qa.hard_gate_failures.length
-  const good = !failed && (score ?? 0) >= 85
+  const good = (score ?? 0) >= (draft?.qa.approve_score ?? 85) // colour follows the score; failed checks are listed below it
   const facts = run?.research?.evidence.length
 
   return (
@@ -65,9 +65,9 @@ export default function Journey({ lead, run, draft, onOpen }: { lead: Lead; run:
       </div>
 
       <Cell i={2} title="Email score" onClick={draft ? () => onOpen('email') : undefined}>
-        <p className={cn('mt-2 text-3xl font-semibold tabular-nums', score === undefined ? 'text-muted-foreground' : failed ? 'text-red-700' : good ? 'text-emerald-700' : 'text-amber-700')}>{score ?? '–'}{score !== undefined && <span className="text-sm text-muted-foreground">/100</span>}</p>
-        <div className="mt-2 h-1.5 rounded-full bg-muted"><div className={cn('journey-fill h-full rounded-full', failed ? 'bg-red-500' : good ? 'bg-emerald-600' : 'bg-amber-500')} style={{ width: `${score ?? 0}%` }} /></div>
-        <p className="mt-2 text-xs text-muted-foreground">{failed ? `${draft!.qa.hard_gate_failures.length} failed checks` : draft ? STATUS_LABEL[draft.status] : 'No email yet'}</p>
+        <p className={cn('mt-2 text-3xl font-semibold tabular-nums', score === undefined ? 'text-muted-foreground' : good ? 'text-emerald-700' : 'text-amber-700')}>{score ?? '–'}{score !== undefined && <span className="text-sm text-muted-foreground">/100</span>}</p>
+        <div className="mt-2 h-1.5 rounded-full bg-muted"><div className={cn('journey-fill h-full rounded-full', good ? 'bg-emerald-600' : 'bg-amber-500')} style={{ width: `${score ?? 0}%` }} /></div>
+        <p className={cn('mt-2 text-xs', failed ? 'font-medium text-red-700' : 'text-muted-foreground')}>{failed ? `${draft!.qa.hard_gate_failures.length} failed checks` : draft ? STATUS_LABEL[draft.status] : 'No email yet'}</p>
       </Cell>
 
       <Cell i={3} title="Contact" onClick={() => onOpen('contacts')}>

@@ -2,9 +2,10 @@
 import { callModel } from '../llm.js'
 import { TOOLS } from '../prompts.js'
 import { getPrompts } from '../promptStore.js'
-import { draftGates, totalQa, reviewStatus, wordCount } from '../rules.js'
+import { draftGates, scoreDraft, wordCount } from '../rules.js'
 import { checkFacts } from '../factcheck.js'
 import { quotable } from '../kb.js'
+import { runs } from '../store.js'
 
 export function context({ run, kb, role, opportunityId }) {
   const recipient = run.recipients.find((r) => r.role === role)
@@ -22,16 +23,24 @@ export function context({ run, kb, role, opportunityId }) {
 /** Runs the gates and the independent reviewer against any draft, generated or hand-edited. */
 export async function review({ draft, run, kb, ctx }) {
   const { evidence, opportunity, capability, proofs, recipient } = ctx
-  const gates = draftGates({ draft, evidence: run.research.evidence, opportunity, capability, wordLimit: run.input.word_limit, allowedText: [run.research.company.name, draft.cta_text, capability.approved_claims, ...proofs.flatMap((p) => [p.claim, p.baseline, p.timeframe])].filter(Boolean).join(' ') })
+  const gates = draftGates({ draft, evidence: run.research.evidence, opportunity, capability, wordLimit: run.input.word_limit, company: run.research.company.name, allowedText: [run.research.company.name, draft.cta_text, capability.approved_claims, ...proofs.flatMap((p) => [p.claim, p.baseline, p.timeframe])].filter(Boolean).join(' ') })
   const prompts = getPrompts(kb.brand)
   const [out, facts] = await Promise.all([callModel({
-    system: prompts.system, task: prompts.tasks.qa, tool: TOOLS.qa,
+    system: prompts.system, task: prompts.tasks.qa, tool: TOOLS.qa, temperature: 0, // judging, not writing
     data: { draft, role: recipient.role, priority: recipient.priority, company: run.research.company, opportunity, capability, evidence, approved_proof: proofs, campaign: { objective: run.input.campaign_objective, cta_text: draft.cta_text, cta_url: draft.cta_url, word_limit: run.input.word_limit } },
-  }), checkFacts({ subject: draft.subject, body: draft.body, company: run.research.company.name, evidence: run.research.evidence })])
-  const { scores, total } = totalQa(out.scores)
+  }), checkFacts({ subject: draft.subject, subjects: (draft.subject_options || []).map((s) => s.text), body: draft.body, company: run.research.company.name, evidence: run.research.evidence, pages: run.research.corpus, sender: kb.brand, capability, proofs })])
+  addEvidence(run, facts.added)
   const failures = [...gates, ...facts.problems, ...(out.hard_gate_failures || []).filter(Boolean)]
-  // a failed draft can never carry a high score, whatever the reviewing model said
-  return { qa: { claims: facts.claims, scores, total: failures.length ? Math.min(total, 69) : total, hard_gate_failures: failures, reasons: out.reasons || [], repair: out.repair_instructions || [], approve_score: kb.thresholds.approve_score, prompt_version: prompts.version }, status: reviewStatus(total, failures, kb.thresholds.approve_score) }
+  const { scores, total, status } = scoreDraft(out.scores, failures, kb.thresholds.approve_score)
+  return { qa: { claims: facts.claims, scores, total, hard_gate_failures: failures, warnings: facts.warnings, subjects_checked: true, reasons: out.reasons || [], repair: out.repair_instructions || [], approve_score: kb.thresholds.approve_score, prompt_version: prompts.version }, status }
+}
+
+/** A claim supported by page text gets its own evidence record, so every accepted claim has an ID. */
+function addEvidence(run, added) {
+  if (!added.length) return
+  run.research.evidence.push(...added)
+  const stored = runs.get(run.id).research
+  runs.update(run.id, { research: { ...stored, evidence: [...stored.evidence, ...added.filter((a) => !stored.evidence.some((e) => e.id === a.id))] } })
 }
 
 export async function write({ run, kb, role, opportunityId, instruction, previous, part, onProgress = () => {} }) {

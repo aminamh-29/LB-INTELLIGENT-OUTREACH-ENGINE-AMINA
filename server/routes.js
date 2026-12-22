@@ -5,6 +5,7 @@ import { auditPdf, proposalPdf } from './pdf.js'
 import { crm } from './crm.js'
 import { brandedSettings } from './engine/brand.js'
 import { engine } from './engine/routes.js'
+import { isEngineFirstEmail, matchesCheckedDraft } from './engine/companies.js'
 import { renderEmail, fillTemplate, SEED_TEMPLATES, DESIGNS } from './emailTemplate.js'
 import { q, db, getSettings, saveSettings } from './db.js'
 import { verifyPassword, startSession, endSession, requireAuth, requireAdmin, loginLimiter, signupLimiter, hashPassword } from './auth.js'
@@ -227,12 +228,15 @@ api.post('/leads/:id/outreach-state', (req, res) => {
   q.run('UPDATE leads SET outreach_state=? WHERE id=?', st, req.params.id)
   res.json({ ok: true })
 })
+const EDIT_ON_EMAIL_TAB = 'This first email is checked before approval. Change it on the Email tab, where the checks run'
+const unchecked = (t) => isEngineFirstEmail(t) && !matchesCheckedDraft(t)
 const getTouch = (id) => q.get(`${TOUCH_SELECT} WHERE t.id=?`, id)
 api.patch('/touches/:id', (req, res) => {
   const t = q.get('SELECT * FROM touches WHERE id=?', req.params.id)
   if (!t) return res.status(404).json({ error: 'Not found' })
   if (t.status === 'sent') return res.status(400).json({ error: 'Already sent' })
   if (req.body?.body !== undefined && !String(req.body.body).trim()) return res.status(400).json({ error: 'The message cannot be empty' })
+  if (isEngineFirstEmail(t) && ((req.body?.subject ?? t.subject) !== t.subject || (req.body?.body ?? t.body) !== t.body)) return res.status(403).json({ error: EDIT_ON_EMAIL_TAB })
   q.run(`UPDATE touches SET subject=?, body=?, status='pending_approval', updated_at=CURRENT_TIMESTAMP WHERE id=?`, String(req.body?.subject ?? t.subject ?? '').slice(0, 200), (() => { const b = String(req.body?.body ?? t.body).slice(0, 8000); return t.channel === 'email' ? applyTracking(b, t.token, t.cta_url) : b })(), t.id)
   res.json(getTouch(t.id))
 })
@@ -243,11 +247,14 @@ api.post('/touches/:id/review', (req, res) => {
   if (t.status === 'sent') return res.status(400).json({ error: 'Already sent' })
   if (!['approved', 'rejected'].includes(d)) return res.status(400).json({ error: 'Invalid decision' })
   if (d === 'approved' && t.status === 'cancelled') return res.status(400).json({ error: 'This attempt was cancelled' })
+  if (d === 'approved' && unchecked(t)) return res.status(403).json({ error: EDIT_ON_EMAIL_TAB })
   q.run('UPDATE touches SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?', d === 'approved' ? 'approved' : 'rejected', t.id)
   if (t.step === 1) q.run('UPDATE leads SET review=? WHERE id=?', d, t.lead_id)
   res.json(getTouch(t.id))
 })
 api.post('/touches/:id/regenerate', wrap(async (req, res) => {
+  const first = q.get('SELECT * FROM touches WHERE id=?', req.params.id)
+  if (first && isEngineFirstEmail(first)) return res.status(403).json({ error: EDIT_ON_EMAIL_TAB })
   try { await regenerateTouch(Number(req.params.id), String(req.body?.instruction || '').slice(0, 1000)); res.json(getTouch(req.params.id)) }
   catch (e) { res.status(400).json({ error: e.message }) }
 }))
@@ -255,6 +262,7 @@ api.post('/touches/:id/send', wrap(async (req, res) => {
   const t = q.get('SELECT * FROM touches WHERE id=?', req.params.id)
   if (!t) return res.status(404).json({ error: 'Not found' })
   if (t.status !== 'approved') return res.status(400).json({ error: 'Only approved messages can be sent' })
+  if (unchecked(t)) return res.status(403).json({ error: EDIT_ON_EMAIL_TAB })
   const lead = q.get('SELECT * FROM leads WHERE id=?', t.lead_id)
   if (['replied', 'unsubscribed', 'bounced'].includes(lead.outreach_state)) return res.status(400).json({ error: `Outreach stopped (${lead.outreach_state})` })
   if (t.channel === 'email' && isSuppressed(lead.contact_email)) return res.status(400).json({ error: 'This address has unsubscribed' })

@@ -57,8 +57,16 @@ export const wordCount = (s) => String(s || '').trim().split(/\s+/).filter(Boole
 
 const BANNED = ['i hope this email finds you well', 'i came across your esteemed', 'are you looking to revolutionize', 'leading provider', 'guaranteed', 'guarantee', 'act now', 'limited time']
 
+/** Capitals used to shout. A company that writes its own name in capitals is not shouting. */
+function shouting(subject, company) {
+  const letters = subject.replace(/[^\p{L}]/gu, '')
+  if (letters && letters === letters.toUpperCase() && subject.trim().split(/\s+/).length > 1) return true
+  const own = new Set(String(company).split(/[^\p{L}\p{N}]+/u).map((w) => w.toUpperCase()))
+  return (subject.match(/\b[A-Z]{5,}\b/g) || []).some((w) => !own.has(w))
+}
+
 /** Hard gates on the recipient-facing draft. An empty list means none failed. */
-export function draftGates({ draft, evidence, opportunity, capability, wordLimit, allowedText = '' }) {
+export function draftGates({ draft, evidence, opportunity, capability, wordLimit, allowedText = '', company = '' }) {
   const fails = [], body = String(draft.body || '').trim()
   const words = wordCount(body)
   const max = Math.min(120, wordLimit || 100)
@@ -70,18 +78,19 @@ export function draftGates({ draft, evidence, opportunity, capability, wordLimit
   const subjects = draft.subject_options || []
   if (subjects.length !== 3 || new Set(subjects.map((s) => flat(s.text))).size !== 3 || subjects.some((s) => !flat(s.text))) fails.push('Exactly three different subject lines are required')
   for (const s of [...subjects.map((x) => x.text), draft.subject]) {
-    if (/^\s*(re|fwd?):/i.test(s || '') || /!/.test(s || '') || /\b[A-Z]{5,}\b/.test(s || '') || String(s || '').length > 70) { fails.push(`Subject breaks the rules: "${s}"`); break }
+    if (/^\s*(re|fwd?):/i.test(s || '') || /!/.test(s || '') || shouting(s || '', company) || String(s || '').length > 70) { fails.push(`Subject breaks the rules: "${s}"`); break }
   }
   if (/https?:\/\/|www\./i.test(body)) fails.push('Body contains a link; the only link is the approved CTA button')
   if (/\{\{|\[(first name|your name|company|name)\]/i.test(body)) fails.push('Body contains an unfilled placeholder')
   if (/^(hi|hello|hey|dear)\b/i.test(body)) fails.push('Body repeats the greeting')
   if ([body, draft.subject, ...subjects.map((x) => x.text)].some(looksLikeInstruction)) fails.push('Contains text that reads as instructions to an AI, possibly copied from a website')
-  const lower = body.toLowerCase()
+  const headings = [draft.subject, ...subjects.map((s) => s.text)].filter(Boolean)
+  const lower = [body, ...headings].join('\n').toLowerCase()
   const banned = BANNED.find((b) => lower.includes(b))
   if (banned) fails.push(`Uses a banned phrase: "${banned}"`)
-  if (/\bfree\b/i.test(body) && !/\bfree\b/i.test(allowedText)) fails.push('Offers something free that is not approved')
+  if (/\bfree\b/i.test(lower) && !/\bfree\b/i.test(allowedText)) fails.push('Offers something free that is not approved')
   const support = flat([...evidence.map((e) => e.excerpt), allowedText].join(' '))
-  for (const n of `${body} ${draft.subject || ''}`.match(/(?:[$€£₹]|AED\s?)?\d[\d,.]*\s?(?:%|x\b|k\b|m\b)?/gi) || []) {
+  for (const n of [body, ...headings].join('\n').match(/(?:[$€£₹]|AED\s?)?\d[\d,.]*\s?(?:%|x\b|k\b|m\b)?/gi) || []) {
     if (!support.includes(flat(n))) { fails.push(`Figure "${n.trim()}" is not supported by evidence`); break }
   }
   if (!capability || capability.status !== 'active') fails.push('The capability is not approved')
@@ -96,3 +105,9 @@ export function totalQa(scores) {
   return { scores: s, total: Object.values(s).reduce((a, b) => a + b, 0) }
 }
 export const reviewStatus = (total, gates, approveAt = 85) => (!gates.length && total >= approveAt ? 'ready_for_review' : 'needs_review')
+
+/** The score is always the rubric total. Hard-gate failures override it through the status, never by rewriting the number. */
+export function scoreDraft(rawScores, failures, approveAt = 85) {
+  const { scores, total } = totalQa(rawScores)
+  return { scores, total, status: reviewStatus(total, failures, approveAt) }
+}
