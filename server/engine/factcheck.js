@@ -21,10 +21,16 @@ const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' 
 // words that describe any business, so they prove nothing either way
 const GENERIC = new Set(('process processes workflow workflows operation operations operational management system systems task tasks activity activities business company team teams work handling delivery times service services product products customer customers experience quality growth efficiency manual repetitive daily current internal their your each with from that this these those and the for of order orders processing fulfilment fulfillment item items detail details').split(' '))
 
+// different words for the same idea; keep these groups narrow, each one loosens the check
+const SAME = [['fast', 'rapid', 'quick', 'quickly', 'swift', 'speedy']]
+/** "rent", "rents", "renting", "rented" and "rental" share one stem. */
+const stem = (w) => w.replace(/^(\p{L}{4,}?)(?:ings?|als?|ed|es|s)$/u, '$1').replace(/^(\p{L}{4,})e$/u, '$1')
+
 /** Words in a named activity that appear nowhere in the quotes: the writer made them up. */
 export function invented(phrase, theirs) {
-  const stems = theirs.split(' ')
-  return norm(phrase).split(' ').filter((w) => w.length > 3 && !GENERIC.has(w)).filter((w) => !stems.some((t) => t.startsWith(w.replace(/s$/, '').slice(0, 5))))
+  const words = theirs.split(' '), stems = new Set(words.map(stem))
+  const found = (w) => words.some((t) => t.startsWith(w.replace(/s$/, '').slice(0, 5))) || stems.has(stem(w)) || SAME.some((g) => g.includes(w) && g.some((x) => words.includes(x)))
+  return norm(phrase).split(' ').filter((w) => w.length > 3 && !GENERIC.has(w) && !found(w))
 }
 
 export function judge(claims, evidence, body, activities = [], company = '') {

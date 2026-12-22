@@ -83,7 +83,7 @@ export default function DraftPanel({ admin, lead, onLead, run, draft, role, onRu
               </div>}
             </div>
             <form onSubmit={useOwnSubject} className="mt-3 flex gap-2">
-              <Input aria-label="Write your own subject" placeholder="Or write your own subject" maxLength={120} value={ownSubject} onChange={(e) => setOwnSubject(e.target.value)} />
+              <Input aria-label="Write your own subject" placeholder="Or write your own subject" maxLength={70} value={ownSubject} onChange={(e) => setOwnSubject(e.target.value)} />
               <Button type="submit" variant="outline" disabled={busy || editing || !ownSubject.trim()}>Use this</Button>
             </form>
           </Tile>
