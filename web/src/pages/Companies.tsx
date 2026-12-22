@@ -5,10 +5,9 @@ import { toast } from 'sonner'
 import { Loader2, Search, Trash2 } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import Loading from '@/components/Loading'
 import Sheet from '@/components/ui/sheet'
-import ButtonPicker from '@/components/ButtonPicker'
+import SetupPanel, { blankForm, type Form } from './engine/SetupPanel'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import ErrorState from '@/components/ErrorState'
 import { useConfirm } from '@/components/Confirm'
@@ -22,31 +21,32 @@ import PipelineBoard from './PipelineBoard'
 import Clients from './Clients'
 
 const SAMPLE = 'data:text/csv;charset=utf-8,' + encodeURIComponent('Company,Website,Contact Name,Email,Phone\nExample Traders,example.com,Asha,,\n')
-const blank = { company_url: '', company: '', contact_name: '', contact_email: '', cta_text: '', cta_url: '' }
+const noContact = { contact_name: '', contact_email: '' }
 
 function AddSheet({ admin, open, mode, onClose, onDone }: { admin: boolean; open: boolean; mode: 'one' | 'sheet'; onClose: () => void; onDone: () => void }) {
   const { data: cfg, reload } = usePoll(() => api<EngineConfig>('/engine/config'), [open], () => false, 'config')
-  const [f, setF] = useState(blank), [busy, setBusy] = useState(false), [button, setButton] = useState<{ text: string; url: string } | null>(null)
+  const [typed, setForm] = useState<Form | null>(null), [contact, setContact] = useState(noContact), [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   if (!cfg) return null
   const unset = !cfg.kb.campaign.cta_text || !cfg.kb.campaign.cta_url
   const missing = unset && admin
   const noOffer = !cfg.kb.capabilities.some((c) => c.status === 'active')
-  const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
+  const form = typed ?? blankForm(cfg)
+  const set = (k: keyof typeof noContact) => (e: React.ChangeEvent<HTMLInputElement>) => setContact({ ...contact, [k]: e.target.value })
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const submit = async () => {
     setBusy(true)
     try {
-      if (missing) { await api('/engine/config', { method: 'PUT', body: { ...cfg.kb, campaign: { ...cfg.kb.campaign, cta_text: f.cta_text, cta_url: f.cta_url } } }); await reload() }
+      // the first button typed also becomes the saved default
+      if (mode === 'one' && missing) { await api('/engine/config', { method: 'PUT', body: { ...cfg.kb, campaign: { ...cfg.kb.campaign, cta_text: form.cta_text, cta_url: form.cta_url } } }); await reload() }
       if (mode === 'one') {
-        const r = await api<{ leadId: number }>('/engine/companies', { body: { company_url: f.company_url, company: f.company, contact_name: f.contact_name, contact_email: f.contact_email, ...(button && { cta_text: button.text, cta_url: button.url }) } })
-        onClose(); setF(blank); setButton(null); navigate(`/company/${r.leadId}`)
+        const r = await api<{ leadId: number }>('/engine/companies', { body: { ...form, company: form.company_name, ...contact } })
+        onClose(); setForm(null); setContact(noContact); navigate(`/company/${r.leadId}`)
       } else {
         const picked = file.current?.files?.[0]
         if (!picked) throw new Error('Choose an Excel or CSV file')
-        const form = new FormData(); form.append('file', picked)
-        const r = await api<{ added: number; skipped: number; badEmails: string[] }>('/engine/companies/import', { form })
+        const upload = new FormData(); upload.append('file', picked)
+        const r = await api<{ added: number; skipped: number; badEmails: string[] }>('/engine/companies/import', { form: upload })
         toast.success(`Researching ${r.added} companies${r.skipped ? `. ${r.skipped} rows skipped` : ''}`)
         if (r.badEmails.length) toast.warning(`Not usable, so left out: ${r.badEmails.slice(0, 5).join(', ')}. Check the recipient on those companies before sending`, { duration: 15000 })
         onClose(); onDone()
@@ -54,24 +54,22 @@ function AddSheet({ admin, open, mode, onClose, onDone }: { admin: boolean; open
     } catch (e) { toast.error((e as Error).message) } finally { setBusy(false) }
   }
   return (
-    <Sheet open={open} onClose={onClose} title={mode === 'one' ? 'Add a company' : 'Import companies'}
-      description={mode === 'one' ? 'Only the website is needed. Research starts straight away.' : 'Excel or CSV with a Website column, and optionally Company, Contact Name, Email, Phone. Up to 100 rows.'}>
-        <form className="grid gap-3" onSubmit={submit}>
+    <Sheet wide={mode === 'one'} open={open} onClose={onClose} title={mode === 'one' ? 'Add a company' : 'Import companies'}
+      description={mode === 'one' ? 'Only the website is required. Fill in the rest to guide the research and the email.' : 'Excel or CSV with a Website column, and optionally Company, Contact Name, Email, Phone. Up to 100 rows.'}>
+        <div className="grid gap-3">
           {unset && !admin && <p className="border-l-2 border-amber-500 pl-3 text-sm">An admin needs to set the email button in Settings before you can add companies.</p>}
           {noOffer && <p className="border-l-2 border-amber-500 pl-3 text-sm">No service is approved yet, so research will run but no email can be written. <a className="text-primary underline" href="#/settings/services" onClick={onClose} hidden={!admin}>Approve services</a></p>}
-          {mode === 'one' ? <>
-            <Input autoFocus required aria-label="Website" placeholder="Website, e.g. company.com" value={f.company_url} onChange={set('company_url')} />
-            <Input aria-label="Company name" placeholder="Company name (optional)" value={f.company} onChange={set('company')} />
-            <Input aria-label="Contact name" placeholder="Contact name (optional)" value={f.contact_name} onChange={set('contact_name')} />
-            <Input aria-label="Email" type="email" placeholder="Email (optional, we also look for it)" value={f.contact_email} onChange={set('contact_email')} />
-          </> : <Input aria-label="File" ref={file} type="file" accept=".xlsx,.csv" />}
-          {mode === 'one' && <ButtonPicker campaign={cfg.kb.campaign} text={button?.text ?? cfg.kb.campaign.cta_text} url={button?.url ?? cfg.kb.campaign.cta_url} onPick={setButton} />}
-          {missing && <div className="grid gap-2 border-t pt-3"><Label>The button in your emails (asked once)</Label>
-            <Input required placeholder="Button text, e.g. Book a short call" value={f.cta_text} onChange={set('cta_text')} />
-            <Input required type="url" placeholder="Button link, https://..." value={f.cta_url} onChange={set('cta_url')} /></div>}
-          {mode === 'sheet' && <a className="w-fit text-sm text-primary underline" download="companies-sample.csv" href={SAMPLE}>Download a sample sheet</a>}
-          <Button type="submit" className="mt-2" disabled={busy || (unset && !admin)}>{busy && <Loader2 className="animate-spin" />}{mode === 'one' ? 'Add and research' : 'Import and research'}</Button>
-        </form>
+          {mode === 'one' ? (
+            <SetupPanel adding config={cfg} form={form} onChange={setForm} onSubmit={submit} submitting={busy} disabled={unset && !admin}>
+              <Input aria-label="Contact name" placeholder="Contact name (optional)" value={contact.contact_name} onChange={set('contact_name')} />
+              <Input aria-label="Email" type="email" placeholder="Email (optional, we also look for it)" value={contact.contact_email} onChange={set('contact_email')} />
+            </SetupPanel>
+          ) : <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); submit() }}>
+            <Input aria-label="File" ref={file} type="file" accept=".xlsx,.csv" />
+            <a className="w-fit text-sm text-primary underline" download="companies-sample.csv" href={SAMPLE}>Download a sample sheet</a>
+            <Button type="submit" className="mt-2" disabled={busy || (unset && !admin)}>{busy && <Loader2 className="animate-spin" />}Import and research</Button>
+          </form>}
+        </div>
     </Sheet>
   )
 }

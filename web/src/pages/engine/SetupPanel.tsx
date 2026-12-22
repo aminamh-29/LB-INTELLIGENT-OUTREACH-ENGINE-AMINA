@@ -26,7 +26,7 @@ const Field = ({ label, required, wide, children }: { label: string; required?: 
 )
 const opts = (list: string[], cur: string) => [...new Set([...list, cur])].filter(Boolean).map((v) => ({ value: v, label: v }))
 
-export default function SetupPanel({ config, form, onChange, onSubmit, submitting }: { config: EngineConfig; form: Form; onChange: (f: Form) => void; onSubmit: () => void; submitting: boolean }) {
+export default function SetupPanel({ config, form, onChange, onSubmit, submitting, adding, disabled, children }: { config: EngineConfig; form: Form; onChange: (f: Form) => void; onSubmit: () => void; submitting: boolean; adding?: boolean; disabled?: boolean; children?: React.ReactNode }) {
   const [more, setMore] = useState(false)
   const set = <K extends keyof Form>(k: K, v: Form[K]) => onChange({ ...form, [k]: v })
   const role = form.recipient_roles[0] || 'auto'
@@ -35,10 +35,11 @@ export default function SetupPanel({ config, form, onChange, onSubmit, submittin
   return (
     <form className="overflow-hidden rounded-xl border bg-card" onSubmit={(e) => { e.preventDefault(); onSubmit() }}>
       <Group title="Company" hint="Only the website is needed. The rest is detected.">
-        <Field wide label="Website" required><Input readOnly disabled required placeholder="https://www.company.com" value={form.company_url} onChange={(e) => set('company_url', e.target.value)} /></Field>
-        <Field label="Company name"><Input readOnly disabled title="Change this on the Details tab" placeholder="Auto-detect" value={form.company_name} onChange={(e) => set('company_name', e.target.value)} /></Field>
+        <Field wide label="Website" required><Input readOnly={!adding} disabled={!adding} autoFocus={adding} required placeholder="https://www.company.com" value={form.company_url} onChange={(e) => set('company_url', e.target.value)} /></Field>
+        <Field label="Company name"><Input readOnly={!adding} disabled={!adding} title={adding ? undefined : 'Change this on the Details tab'} placeholder="Auto-detect" value={form.company_name} onChange={(e) => set('company_name', e.target.value)} /></Field>
         <Field label="Industry"><Input placeholder="Auto-detect" value={form.industry} onChange={(e) => set('industry', e.target.value)} /></Field>
         <Field label="Geography"><Input placeholder="Auto-detect" value={form.geography} onChange={(e) => set('geography', e.target.value)} /></Field>
+        {children}
       </Group>
       <Group title="Audience" hint="Who should read this, and who counts as a fit.">
         <Field label="Decision-maker"><Pick className="w-full" value={role} options={[{ value: 'auto', label: 'AI recommended' }, ...Object.keys(config.roles).map((r) => ({ value: r, label: r }))]}
@@ -69,7 +70,7 @@ export default function SetupPanel({ config, form, onChange, onSubmit, submittin
       <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
         <button type="button" className="flex items-center gap-1 text-sm font-medium text-primary" aria-expanded={more} onClick={() => setMore(!more)}>
           {more ? 'Fewer options' : 'More options'}<ChevronDown className={cn('size-4 transition-transform', more && 'rotate-180')} /></button>
-        <Button type="submit" size="lg" className="h-10 px-5" disabled={submitting}>{submitting ? <Loader2 className="animate-spin" /> : null}Research and draft</Button>
+        <Button type="submit" size="lg" className="h-10 px-5" disabled={submitting || disabled}>{submitting ? <Loader2 className="animate-spin" /> : null}{adding ? 'Research & generate outreach' : 'Research and draft'}</Button>
       </div>
     </form>
   )
