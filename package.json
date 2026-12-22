@@ -1,0 +1,31 @@
+{
+  "name": "aamina-outreach",
+  "version": "1.0.0",
+  "description": "",
+  "main": "server/index.js",
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"node --watch server/index.js\" \"npm --prefix web run dev\"",
+    "test": "node --test",
+    "add-user": "node server/add-user.js",
+    "share": "npm run build && cloudflared tunnel --url http://localhost:4000",
+    "start": "node server/index.js",
+    "build": "npm --prefix web run build"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "archiver": "^8.0.0",
+    "exceljs": "^4.4.0",
+    "express": "^5.3.0",
+    "marked": "^18.4.2",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.7",
+    "pdfkit": "^0.21.0"
+  },
+  "private": true,
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}
