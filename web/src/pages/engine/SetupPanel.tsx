@@ -41,9 +41,18 @@ export default function SetupPanel({ config, form, onChange, onSubmit, submittin
   const lookedUp = useRef('')
   const [detecting, setDetecting] = useState(false)
   const [detectError, setDetectError] = useState('')
-  const detect = async () => {
+  const [manual, setManual] = useState(false)
+  const hint = (auto: string) => (adding && manual ? 'Type here (optional)' : auto)
+  const chooseMode = (next: boolean) => {
+    setManual(next)
+    setDetectError('')
+    lookedUp.current = '' // drops a lookup still in flight, and lets auto mode look the site up again
+    setDetecting(false)
+    if (!next) detect(true)
+  }
+  const detect = async (forceAuto = false) => {
     const site = latest.current.company_url.trim()
-    if (!adding || site === lookedUp.current || !/^(https?:\/\/)?[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(site)) return
+    if (!adding || (manual && !forceAuto) || site === lookedUp.current || !/^(https?:\/\/)?[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(site)) return
     lookedUp.current = site
     setDetecting(true); setDetectError('')
     // values filled for an earlier website no longer apply
@@ -68,13 +77,17 @@ export default function SetupPanel({ config, form, onChange, onSubmit, submittin
   return (
     <form className="overflow-hidden rounded-xl border bg-card" onSubmit={(e) => { e.preventDefault(); onSubmit() }}>
       <Group title="Company" hint="Only the website is needed. The rest is detected.">
-        <Field wide label="Website" required><Input readOnly={!adding} disabled={!adding} autoFocus={adding} required placeholder="https://www.company.com" value={form.company_url} onChange={(e) => set('company_url', e.target.value)} onBlur={detect} />
+        <Field wide label="Website" required><Input readOnly={!adding} disabled={!adding} autoFocus={adding} required placeholder="https://www.company.com" value={form.company_url} onChange={(e) => set('company_url', e.target.value)} onBlur={() => detect()} />
           {detecting && <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" />Detecting company details…</p>}
+          {adding && <div role="group" aria-label="How to fill company details" className="flex w-fit gap-1 rounded-lg border p-0.5">
+            {[false, true].map((m) => <button type="button" key={String(m)} aria-pressed={manual === m} onClick={() => { if (manual !== m) chooseMode(m) }}
+              className={cn('rounded-md px-2.5 py-1 text-xs font-medium text-muted-foreground', manual === m && 'bg-accent text-primary')}>{m ? 'Enter manually' : 'Auto-detect'}</button>)}
+          </div>}
           {!detecting && detectError && <p role="status" className="text-xs text-amber-600">Could not auto-detect: {detectError}. You can still continue.</p>}
         </Field>
-        <Field label="Company name"><Input readOnly={!adding} disabled={!adding} title={adding ? undefined : 'Change this on the Details tab'} placeholder="Auto-detect" value={form.company_name} onChange={(e) => set('company_name', e.target.value)} /></Field>
-        <Field label="Industry"><Input placeholder="Auto-detect" value={form.industry} onChange={(e) => set('industry', e.target.value)} /></Field>
-        <Field label="Geography"><Input placeholder="Auto-detect" value={form.geography} onChange={(e) => set('geography', e.target.value)} /></Field>
+        <Field label="Company name"><Input readOnly={!adding} disabled={!adding} title={adding ? undefined : 'Change this on the Details tab'} placeholder={hint('Auto-detect')} value={form.company_name} onChange={(e) => set('company_name', e.target.value)} /></Field>
+        <Field label="Industry"><Input placeholder={hint('Auto-detect')} value={form.industry} onChange={(e) => set('industry', e.target.value)} /></Field>
+        <Field label="Geography"><Input placeholder={hint('Auto-detect')} value={form.geography} onChange={(e) => set('geography', e.target.value)} /></Field>
         {children}
       </Group>
       <Group title="Audience" hint="Who should read this, and who counts as a fit.">
