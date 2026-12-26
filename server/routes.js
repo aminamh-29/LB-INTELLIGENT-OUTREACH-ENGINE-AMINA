@@ -7,7 +7,7 @@ import { brandedSettings } from './engine/brand.js'
 import { engine } from './engine/routes.js'
 import { renderEmail, fillTemplate, SEED_TEMPLATES, DESIGNS } from './emailTemplate.js'
 import { q, db, getSettings, saveSettings } from './db.js'
-import { verifyPassword, startSession, endSession, requireAuth, requireAdmin, loginLimiter, signupLimiter, hashPassword } from './auth.js'
+import { verifyPassword, startSession, endSession, requireAuth, requireAdmin, loginLimiter } from './auth.js'
 import { users } from './users.js'
 import { lighthouse } from './lighthouse.js'
 import { brandFiles, logoFile } from './brandfiles.js'
@@ -26,20 +26,9 @@ api.post('/login', loginLimiter, (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase()
   const u = q.get('SELECT * FROM users WHERE email=?', email)
   if (!u || !verifyPassword(String(req.body?.password || ''), u.pass_hash)) return res.status(401).json({ error: 'Invalid email or password' })
-  if (u.role === 'pending') return res.status(403).json({ error: 'Your account is waiting for an admin to approve it' })
   startSession(res, u.id)
   q.run('UPDATE users SET last_login_at=CURRENT_TIMESTAMP WHERE id=?', u.id)
   res.json({ id: u.id, email: u.email, name: u.name, role: u.role })
-})
-// Self sign-up: the account has no access until an admin gives it a role on the Users page.
-api.post('/signup', signupLimiter, (req, res) => {
-  const email = String(req.body?.email || '').trim().toLowerCase(), password = String(req.body?.password || '')
-  const name = String(req.body?.name || '').trim().slice(0, 80)
-  if (!/^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$/.test(email) || email.length > 200) return res.status(400).json({ error: 'Enter a valid email' })
-  if (password.length < 10 || password.length > 200) return res.status(400).json({ error: 'Use at least 10 characters' })
-  if (q.get('SELECT 1 x FROM users WHERE email=?', email)) return res.status(409).json({ error: 'An account with that email already exists' })
-  q.run(`INSERT INTO users(email,name,pass_hash,role) VALUES(?,?,?,'pending')`, email, name || email.split('@')[0], hashPassword(password))
-  res.json({ ok: true })
 })
 api.post('/logout', (req, res) => { endSession(req, res); res.json({ ok: true }) })
 api.use(requireAuth)

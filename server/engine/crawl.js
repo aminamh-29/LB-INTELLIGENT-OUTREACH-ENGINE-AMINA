@@ -43,10 +43,16 @@ export async function crawlForResearch(url, provider, onProgress = () => {}, not
   }
   const started = Date.now()
   await assertPublic(new URL(url)) // refuses private addresses before anything is fetched
-  const home = await scrape(url).catch((e) => { // one retry: without the homepage there is no run
+  let home = await scrape(url).catch((e) => { // one retry: without the homepage there is no run
     if (e.unreachable) { useFirecrawl = false; notes.push('Firecrawl was unreachable, so the built-in fetcher read this site. Pages that need JavaScript may be missing.') }
     return scrape(url)
   })
+  // Firecrawl sometimes answers with an empty page (seen as a cached result): read the site with the built-in fetcher instead
+  if (useFirecrawl && String(home.markdown || '').trim().length <= 80 && !(home.links || []).length) {
+    useFirecrawl = false
+    home = await scrape(url)
+    notes.push('Firecrawl returned an empty page, so the built-in fetcher read this site. Pages that need JavaScript may be missing.')
+  }
   const host = bare(new URL(home.url).hostname)
   const allowed = await robotsFilter(new URL(home.url).origin)
   const seen = new Set([home.url.replace(/\/$/, '')]), pages = [home]

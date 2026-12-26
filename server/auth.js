@@ -36,7 +36,7 @@ export function endSession(req, res) {
 export function requireAuth(req, res, next) {
   const t = parseCookies(req.headers.cookie)[COOKIE]
   const row = t && q.get('SELECT u.id,u.email,u.name,u.role,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=?', t)
-  if (!row || row.expires_at < Date.now() || row.role === 'pending') return res.status(401).json({ error: 'Not signed in' })
+  if (!row || row.expires_at < Date.now()) return res.status(401).json({ error: 'Not signed in' })
   req.user = { id: row.id, email: row.email, name: row.name, role: row.role }
   next()
 }
@@ -44,15 +44,7 @@ export function requireAdmin(req, res, next) {
   if (req.user?.role !== 'admin') return res.status(403).json({ error: 'Only an admin can do this' })
   next()
 }
-const signups = new Map()
-export function signupLimiter(req, res, next) {
-  const k = req.ip, now = Date.now()
-  const list = (signups.get(k) || []).filter((t) => now - t < 60 * 60000)
-  if (list.length >= 5) return res.status(429).json({ error: 'Too many sign-ups. Try again later.' })
-  list.push(now); signups.set(k, list)
-  next()
-}
-export const newPassword =() => crypto.randomBytes(12).toString('base64url')
+export const newPassword = () => crypto.randomBytes(12).toString('base64url')
 const attempts = new Map()
 export function loginLimiter(req, res, next) {
   const k = req.ip, now = Date.now()

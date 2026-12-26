@@ -2,8 +2,7 @@
 //   operator: researches companies, writes, sends what has been approved
 //   reviewer: approves or rejects, and may correct the wording first
 //   admin:    everything, plus settings, users and deleting (see requireAdmin)
-//   pending:  signed up on the login page; cannot sign in until an admin gives a real role
-export const ROLES = ['admin', 'operator', 'reviewer', 'pending']
+export const ROLES = ['admin', 'operator', 'reviewer']
 
 const APPROVAL = [/^\/engine\/drafts\/\d+\/decision$/, /^\/touches\/\d+\/review$/, /^\/leads\/\d+\/review$/]
 // what a reviewer may change besides approving; anything not listed is refused

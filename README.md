@@ -38,4 +38,3 @@ Free, with no account needed. Install once with `brew install cloudflared`.
 2. Keep `npm run dev` running, then in a second terminal run `npm run share` and send them the `trycloudflare.com` address it prints.
 
 Stop sharing with Ctrl+C. The address changes every time. Each login has a role. Operators research, write and send approved messages; reviewers approve or reject; admins can also change settings, manage users and delete records. Add `--reviewer` or `--admin` to `npm run add-user` (the default is operator).
-# LB-INTELLIGENT-OUTREACH-ENGINE-AMINA

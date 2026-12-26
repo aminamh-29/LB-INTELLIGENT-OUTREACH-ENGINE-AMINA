@@ -17,7 +17,7 @@ import HistoryPage from '@/pages/HistoryPage'
 import ActivityPage from '@/pages/ActivityPage'
 import AnalyticsPage from '@/pages/AnalyticsPage'
 
-export type User = { id: number; email: string; name: string; role: 'admin' | 'operator' | 'reviewer' | 'pending' }
+export type User = { id: number; email: string; name: string; role: 'admin' | 'operator' | 'reviewer' }
 
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)

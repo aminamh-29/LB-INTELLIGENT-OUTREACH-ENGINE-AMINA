@@ -32,7 +32,7 @@ export function report(days) {
     for (const d of latest) {
       const qa = JSON.parse(d.qa_json)
       quality.drafts++; quality.total += qa.total
-      if (!qa.hard_gate_failures.length && qa.total >= 85) quality.ready++
+      if (!qa.hard_gate_failures.length && qa.total >= (qa.approve_score ?? 85)) quality.ready++
       else quality.blocked++
       // drop quoted text and figures so the same kind of problem groups together
       for (const f of qa.hard_gate_failures) count(blocks, String(f).replace(/["“].*?["”]/g, '…').replace(/\d+/g, 'N').slice(0, 90))

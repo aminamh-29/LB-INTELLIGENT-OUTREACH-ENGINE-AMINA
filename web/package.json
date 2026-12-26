@@ -15,7 +15,6 @@
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/outfit": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",
-    "aamina-outreach": "file:..",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.93.0",

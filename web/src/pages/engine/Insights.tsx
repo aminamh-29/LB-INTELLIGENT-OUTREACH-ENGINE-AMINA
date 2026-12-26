@@ -1,4 +1,4 @@
-import { ChartColumn, ExternalLink, User, Zap } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import type { Run } from '@/lib/engine'
 import { cn } from '@/lib/utils'
 import { Chip, Empty } from './Panel'
@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import Tile from '@/components/Tile'
 
 const FIT = { match: 'green', partial: 'amber', mismatch: 'red', unknown: 'grey' } as const
-const CONFIDENCE = { high: 'red', medium: 'amber', low: 'grey' } as const
 const BENTO = 'grid gap-3 md:grid-cols-6'
 const FACTORS = [['company_relevance', 'Relevant to them'], ['evidence_strength', 'Evidence'], ['business_impact', 'Business impact'], ['persona_alignment', 'Matters to this role'], ['capability_fit', 'Fits our service']] as const
 
@@ -49,32 +48,13 @@ export function Analysis({ run, role, activeOpportunity, onUse, busy }: { run: R
   const evidence = new Map(run!.research!.evidence.map((e) => [e.id, e]))
   return (
     <div className={BENTO}>
-      <Tile className="md:col-span-6">
-        <h2 className="flex items-center gap-2 text-lg font-semibold"><ChartColumn className="size-5 text-primary" />Opportunity Analysis</h2>
-        <ol className="mt-3 divide-y">{rec.rankings.map((rank, i) => {
-          const o = a.opportunities.find((x) => x.id === rank.opportunity_id)!
-          return (
-            <li key={o.id} className="flex items-center gap-3 py-2.5">
-              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-sm font-semibold text-primary">{i + 1}</span>
-              <span className="min-w-0 flex-1 text-sm">{o.challenge}</span>
-              <Chip tone={CONFIDENCE[o.confidence as keyof typeof CONFIDENCE] || 'grey'}>{o.confidence} confidence</Chip>
-            </li>)
-        })}</ol>
-        <div className="mt-3 flex gap-3 rounded-lg border border-primary/20 bg-accent p-4">
-          <Zap className="size-5 shrink-0 text-primary" />
-          <div>
-            <h3 className="font-semibold text-primary">Recommended automation opportunity</h3>
-            <p className="mt-1 text-sm">{chosen?.recommendation ?? (rec.blocked ? `No draft for this role: ${rec.blocked}.` : 'No recommendation.')}</p>
-            {chosen?.outcome && <p className="mt-1 text-sm text-muted-foreground">Result for them: {chosen.outcome}</p>}
-          </div>
-        </div>
-        <div className="mt-2 flex gap-3 rounded-lg border border-primary/20 bg-accent p-4">
-          <User className="size-5 shrink-0 text-primary" />
-          <div>
-            <h3 className="font-semibold text-primary">{rec.role === a.recommended_role ? 'Recommended decision-maker' : 'Selected decision-maker'}</h3>
-            <p className="mt-1 text-sm"><span className="font-medium">{rec.role}</span>: {rec.role === a.recommended_role ? a.role_reason : rec.message_angle}</p>
-          </div>
-        </div>
+      <Tile title="Decision-maker" className="md:col-span-2">
+        <p className="text-2xl font-semibold">{rec.role}</p>
+        <p className="mt-2 text-sm text-muted-foreground">{rec.role === a.recommended_role ? a.role_reason : rec.message_angle}</p>
+      </Tile>
+      <Tile title="What to propose" className="border-transparent bg-[var(--navy)] text-white md:col-span-4 [&_h3]:text-white/60">
+        <p className="text-xl leading-snug">{chosen?.recommendation ?? (rec.blocked ? `No draft for this role: ${rec.blocked}.` : 'No recommendation.')}</p>
+        {chosen?.outcome && <p className="mt-3 text-sm text-white/70">Result for them: {chosen.outcome}</p>}
       </Tile>
       {rec.rankings.map((rank, i) => {
         const o = a.opportunities.find((x) => x.id === rank.opportunity_id)!, on = o.id === chosen?.id

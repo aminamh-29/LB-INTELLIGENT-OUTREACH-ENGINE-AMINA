@@ -16,7 +16,7 @@ import type { User } from '@/App'
 
 type Row = User & { created_at: string; last_login_at: string | null; signed_in: number }
 type Login = { email: string; password: string }
-const ROLES = [{ value: 'operator', label: 'Operator' }, { value: 'reviewer', label: 'Reviewer' }, { value: 'admin', label: 'Admin' }, { value: 'pending', label: 'Pending (no access)' }]
+const ROLES = [{ value: 'operator', label: 'Operator' }, { value: 'reviewer', label: 'Reviewer' }, { value: 'admin', label: 'Admin' }]
 const when = (v: string | null) => (v ? new Date(v.replace(' ', 'T') + 'Z').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never')
 
 function People({ me }: { me: User }) {

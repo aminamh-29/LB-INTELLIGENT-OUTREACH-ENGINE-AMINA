@@ -24,7 +24,7 @@ export default function DraftPanel({ admin, lead, onLead, run, draft, role, onRu
   const { data: config } = usePoll(() => api<EngineConfig>('/engine/config'), [], () => false, 'config')
   const [edit, setEdit] = useState<{ id: number; subject: string; body: string } | null>(null)
   const [feedback, setFeedback] = useState('')
-  const [ownSubject, setOwnSubject] = useState('')
+  const [own, setOwn] = useState<{ id: number; text: string } | null>(null)
   const editing = !!draft && edit?.id === draft.id
   const rec = run?.recipients?.find((r) => r.role === role)
 
@@ -33,10 +33,6 @@ export default function DraftPanel({ admin, lead, onLead, run, draft, role, onRu
     try { onRun(await fn()); if (done) toast.success(done); return true } catch (e) { toast.error((e as Error).message); return false } finally { setBusy(false) }
   }
   const save = async () => { if (await act(() => api(`/engine/drafts/${draft!.id}`, { method: 'PATCH', body: { subject: edit!.subject, body: edit!.body } }), 'Saved as a new version and rechecked')) setEdit(null) }
-  const useOwnSubject = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (await act(() => api(`/engine/drafts/${draft!.id}`, { method: 'PATCH', body: { subject: ownSubject.trim() } }), 'Your subject is saved and rechecked')) setOwnSubject('')
-  }
   const regenerate = async (part?: 'subject' | 'body') => { if (await act(() => api(`/engine/runs/${run!.id}/draft`, { body: { role, instruction: feedback, part } }), part === 'subject' ? 'New subject lines ready' : part === 'body' ? 'New body ready' : 'New version ready')) setFeedback('') }
   const approve = async () => {
     const c = draft!.content
@@ -60,6 +56,12 @@ export default function DraftPanel({ admin, lead, onLead, run, draft, role, onRu
 
   if (!draft) return <Tile><Empty>{rec?.blocked ? `No draft: ${rec.blocked}.` : 'Three subject lines and one email will appear here for your review.'}</Empty></Tile>
   const c = draft.content
+  const custom = !c.subject_options.some((s) => s.text === c.subject)
+  const ownText = own?.id === draft.id ? own.text : custom ? c.subject : ''
+  const useOwn = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (await act(() => api(`/engine/drafts/${draft.id}`, { method: 'PATCH', body: { subject: ownText.trim() } }), 'Your subject is saved and rechecked')) setOwn(null)
+  }
   return (
     <div className="grid gap-3">
       {draft.qa.hard_gate_failures.length > 0 && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-[13.5px] text-red-800">
@@ -75,17 +77,13 @@ export default function DraftPanel({ admin, lead, onLead, run, draft, role, onRu
                 <span className={cn('grid size-4 shrink-0 place-items-center rounded-full border', c.subject === s.text && 'border-emerald-600 bg-emerald-600 text-white')}>{c.subject === s.text && <Check className="size-3" />}</span>
                 <span className="min-w-0 flex-1 text-sm">{s.text}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{ANGLE[s.angle] || s.angle}{s.id === c.recommended_subject_id && ', recommended'}</span>
-              </button>))}
-              {!c.subject_options.some((o) => o.text === c.subject) && <div role="radio" aria-checked className="flex items-center gap-2.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2">
-                <span className="grid size-4 shrink-0 place-items-center rounded-full border border-emerald-600 bg-emerald-600 text-white"><Check className="size-3" /></span>
-                <span className="min-w-0 flex-1 text-sm">{c.subject}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">Your subject</span>
-              </div>}
-            </div>
-            <form onSubmit={useOwnSubject} className="mt-3 flex gap-2">
-              <Input aria-label="Write your own subject" placeholder="Or write your own subject" maxLength={120} value={ownSubject} onChange={(e) => setOwnSubject(e.target.value)} />
-              <Button type="submit" variant="outline" disabled={busy || editing || !ownSubject.trim()}>Use this</Button>
+              </button>))}</div>
+            <form className="mt-2 flex gap-2" onSubmit={useOwn}>
+              <Input className="h-9 flex-1" aria-label="Your own subject line" placeholder="Or type your own subject line" maxLength={120}
+                value={ownText} onChange={(e) => setOwn({ id: draft.id, text: e.target.value })} />
+              <Button type="submit" variant="outline" className="h-9" disabled={busy || !ownText.trim() || ownText.trim() === c.subject}>Use this</Button>
             </form>
+            {custom && <p className="mt-1.5 text-xs text-emerald-700">Your own subject line is in use.</p>}
           </Tile>
 
           {config && <ButtonPicker campaign={config.kb.campaign} text={c.cta_text} url={c.cta_url} disabled={busy}

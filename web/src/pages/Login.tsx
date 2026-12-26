@@ -9,16 +9,9 @@ import type { User } from '@/App'
 
 export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [busy, setBusy] = useState(false), [show, setShow] = useState(false)
-  const [mode, setMode] = useState<'in' | 'up'>('in'), [name, setName] = useState('')
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true)
-    try {
-      if (mode === 'up') {
-        await api('/signup', { body: { name, email, password } })
-        toast.success('Account created. An admin must approve it before you can sign in.')
-        setMode('in'); setPassword('')
-      } else onLogin(await api<User>('/login', { body: { email, password } }))
-    }
+    try { onLogin(await api<User>('/login', { body: { email, password } })) }
     catch (err) { toast.error((err as Error).message) }
     finally { setBusy(false) }
   }
@@ -35,16 +28,13 @@ export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
       </div>
       <div className="grid place-items-center p-6">
         <form onSubmit={submit} className="grid w-full max-w-sm gap-5" autoComplete="off">
-          <div><h1 className="text-3xl font-semibold">{mode === 'in' ? 'Sign in' : 'Create account'}</h1><p className="mt-1.5 text-sm text-muted-foreground">{mode === 'in' ? 'Use the account your admin created for you.' : 'An admin will approve your account before you can sign in.'}</p></div>
-          {mode === 'up' && <div className="grid gap-2"><Label htmlFor="name">Name</Label>
-            <Input id="name" autoComplete="off" required className="h-11 bg-card" value={name} onChange={(e) => setName(e.target.value)} /></div>}
+          <div><h1 className="text-3xl font-semibold">Sign in</h1><p className="mt-1.5 text-sm text-muted-foreground">Use the account your admin created for you.</p></div>
           <div className="grid gap-2"><Label htmlFor="email">Email</Label>
             <Input id="email" name="portal-email" type="email" autoComplete="off" data-lpignore="true" data-1p-ignore required className="h-11 bg-card" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
           <div className="grid gap-2"><Label htmlFor="pw">Password</Label>
-            <Input id="pw" name="portal-secret" minLength={mode === 'up' ? 10 : undefined} type={show ? 'text' : 'password'} autoComplete="off" data-lpignore="true" data-1p-ignore required className="h-11 bg-card" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+            <Input id="pw" name="portal-secret" type={show ? 'text' : 'password'} autoComplete="off" data-lpignore="true" data-1p-ignore required className="h-11 bg-card" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
           <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />Show password</label>
-          <Button type="submit" size="lg" className="h-11 text-base" disabled={busy}>{busy && <Loader2 className="animate-spin" />}{mode === 'in' ? 'Sign in' : 'Create account'}</Button>
-          <p className="text-center text-sm text-muted-foreground">{mode === 'in' ? "Don't have an account? " : 'Already have an account? '}<button type="button" className="font-medium text-[var(--brand)] hover:underline" onClick={() => setMode(mode === 'in' ? 'up' : 'in')}>{mode === 'in' ? 'Sign up' : 'Sign in'}</button></p>
+          <Button type="submit" size="lg" className="h-11 text-base" disabled={busy}>{busy && <Loader2 className="animate-spin" />}Sign in</Button>
         </form>
       </div>
     </div>
