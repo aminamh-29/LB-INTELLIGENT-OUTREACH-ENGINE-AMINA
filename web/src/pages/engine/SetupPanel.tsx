@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronDown, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,6 +8,7 @@ import { Pick } from '@/components/Pick'
 import ButtonPicker from '@/components/ButtonPicker'
 import type { EngineConfig, RunInput } from '@/lib/engine'
 import { cn } from '@/lib/utils'
+import { api } from '@/lib/api'
 
 export type Form = RunInput & { company_url: string }
 export const blankForm = (c: EngineConfig): Form => ({
@@ -32,10 +33,45 @@ export default function SetupPanel({ config, form, onChange, onSubmit, submittin
   const role = form.recipient_roles[0] || 'auto'
   const extra = form.recipient_roles.slice(1)
   const active = config.kb.capabilities.filter((c) => c.status === 'active')
+
+  // Fills name, industry and geography when the website box is left. Anything the user typed is kept.
+  const latest = useRef(form)
+  latest.current = form
+  const filled = useRef<Partial<Record<'company_name' | 'industry' | 'geography', string>>>({})
+  const lookedUp = useRef('')
+  const [detecting, setDetecting] = useState(false)
+  const [detectError, setDetectError] = useState('')
+  const detect = async () => {
+    const site = latest.current.company_url.trim()
+    if (!adding || site === lookedUp.current || !/^(https?:\/\/)?[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(site)) return
+    lookedUp.current = site
+    setDetecting(true); setDetectError('')
+    // values filled for an earlier website no longer apply
+    const cleared = { ...latest.current }
+    for (const k of ['company_name', 'industry', 'geography'] as const) if (cleared[k] === filled.current[k]) cleared[k] = ''
+    filled.current = {}
+    onChange(latest.current = cleared)
+    try {
+      const found = await api<{ name: string; industry: string; geography: string }>('/engine/detect', { method: 'POST', body: { company_url: site } })
+      if (lookedUp.current !== site || latest.current.company_url.trim() !== site) return
+      const next = { ...latest.current }
+      for (const [k, v] of [['company_name', found.name], ['industry', found.industry], ['geography', found.geography]] as const) if (v && !next[k]) next[k] = filled.current[k] = v
+      onChange(latest.current = next)
+    } catch (e) {
+      if (lookedUp.current !== site) return
+      lookedUp.current = ''
+      setDetectError(e instanceof Error ? e.message : 'Could not read that website')
+    } finally {
+      if (lookedUp.current === site || !lookedUp.current) setDetecting(false)
+    }
+  }
   return (
     <form className="overflow-hidden rounded-xl border bg-card" onSubmit={(e) => { e.preventDefault(); onSubmit() }}>
       <Group title="Company" hint="Only the website is needed. The rest is detected.">
-        <Field wide label="Website" required><Input readOnly={!adding} disabled={!adding} autoFocus={adding} required placeholder="https://www.company.com" value={form.company_url} onChange={(e) => set('company_url', e.target.value)} /></Field>
+        <Field wide label="Website" required><Input readOnly={!adding} disabled={!adding} autoFocus={adding} required placeholder="https://www.company.com" value={form.company_url} onChange={(e) => set('company_url', e.target.value)} onBlur={detect} />
+          {detecting && <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" />Detecting company details…</p>}
+          {!detecting && detectError && <p role="status" className="text-xs text-amber-600">Could not auto-detect: {detectError}. You can still continue.</p>}
+        </Field>
         <Field label="Company name"><Input readOnly={!adding} disabled={!adding} title={adding ? undefined : 'Change this on the Details tab'} placeholder="Auto-detect" value={form.company_name} onChange={(e) => set('company_name', e.target.value)} /></Field>
         <Field label="Industry"><Input placeholder="Auto-detect" value={form.industry} onChange={(e) => set('industry', e.target.value)} /></Field>
         <Field label="Geography"><Input placeholder="Auto-detect" value={form.geography} onChange={(e) => set('geography', e.target.value)} /></Field>

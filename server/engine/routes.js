@@ -16,6 +16,7 @@ import { normalizeUrl, wordCount } from './rules.js'
 import { enqueueRun, cancelRun } from './pipeline.js'
 import { write, review, context } from './stages/draft.js'
 import { EXPORTERS } from './exporters.js'
+import { detectCompany } from './detect.js'
 
 export const engine = express.Router()
 const wrap = (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch((e) => res.status(e.status || 400).json({ error: e.message }))
@@ -60,6 +61,7 @@ const owned = (req) => {
 
 engine.get('/usage', wrap(async (_req, res) => res.json({ ...summary(), crawler: await firecrawlStatus() })))
 const config = (kb) => ({ kb, roles: rolesOf(kb) })
+engine.post('/detect', wrap(async (req, res) => res.json(await detectCompany(normalizeUrl(req.body?.company_url)))))
 engine.get('/config', wrap((_req, res) => res.json(config(getKb()))))
 engine.put('/config', requireAdmin, wrap((req, res) => res.json(config(saveKb(req.body || {}, req.user.email)))))
 engine.get('/prompts', requireAdmin, wrap((_req, res) => res.json(listPrompts())))
